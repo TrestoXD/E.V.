@@ -2,6 +2,12 @@ use std::{io::{self, Write}};
 use open;
 use tokio::runtime::Runtime;
 
+use color_eyre::Result;
+use crossterm::event::{self, Event};
+use ratatui::{DefaultTerminal, Frame};
+use ratatui::layout::Constraint::{Length, Percentage};
+use ratatui::layout::{Constraint, Layout};
+use ratatui::widgets::Block;
 use crate::features::{interpreter::{self, get_function}, search};
 
 mod features {
@@ -9,9 +15,9 @@ mod features {
     pub mod interpreter;
     pub mod data;
 }
-fn main() {
+fn main() -> Result<()> {
     //==Variables==
-    let mut _state: bool = true;
+    /*let mut _state: bool = true;
 
 
     
@@ -42,7 +48,38 @@ fn main() {
         }else{
             _state = doublefunc(response, &_user_data);
         }  
+    }*/
+
+    color_eyre::install()?;
+    let terminal = ratatui::init();
+    let result = run(terminal);
+    ratatui::restore();
+    result
+}
+
+fn run(mut terminal: DefaultTerminal) -> Result<()>{
+    loop{
+        terminal.draw(render)?;
+        if matches!(event::read()?, Event::Key(_)){
+            break Ok(());
+        }
     }
+}
+
+fn render(frame: &mut Frame){
+    use Constraint::{Fill, Length, Min};
+
+    let vertical = Layout::vertical([Length(1), Min(5), Length(1)]);
+    let [title_area, main_area, status_area] = vertical.areas(frame.area());
+    let horizontal = Layout::horizontal([Percentage(25), Fill(1)]);
+    let [left_area, right_area] = horizontal.areas(main_area);
+
+    println!("{:?}",left_area);
+
+    frame.render_widget("Hello world", frame.area());
+    frame.render_widget(Block::bordered().title("Titulo"), title_area);
+    frame.render_widget(Block::bordered().title("Left"), left_area);
+    frame.render_widget(Block::bordered().title("Right"), right_area);
 }
 
 // FUNCION DE INICIO
@@ -79,7 +116,7 @@ fn simplefunc(_resp: &str) -> bool{
     let _lastback = bananasplit(_resp);
 
     //===FUNCIONES PRINCIPALES===
-    if _resp ==  "exit" || _resp == "salir" {
+    if _resp ==  "exit" || _resp == "apaga" {
         println!("Apagando...");
         return false;
     }else if _resp == "title" {
