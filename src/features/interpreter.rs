@@ -1,99 +1,90 @@
+#[derive(Debug, Clone)]
 pub enum TipoRespuesta {
-    Buscar,
-    Persona,
+    Buscar(String),
+    Persona(String),
     Hora,
-    Hecho,
-    Abrir,
-    Fecha
+    Fecha,
+    Spotify(String),
+    Llamar(String),
+    LeerNotificaciones,
+    Hablar(String), // Sustituye a los println! para que Piper lo lea en voz alta
 }
 
-pub fn get_function(prompt: &str, user_data: &json::JsonValue) -> (TipoRespuesta, String) {
-    let interrogativas = ["quien", "quienes", "que", "cuando", "donde", "como", "cual", "cuales", "cuanto", "cuanta", "cuantos", "cuantas", "porque"];
-    let preposiciones = ["en", "a", "de", "con", "sin", "por", "para", "sobre", "entre", "hacia", "hasta", "desde"];
-    let verbo_poder = ["puedes", "podrías"];
-    let verbo_abrir = ["abre", "abrir", "abreme", "abrime", "abrirme"];
-    let verbo_buscar = ["busca", "buscar", "buscame", "buscarme"];
-    let verbo_poner = ["pon", "ponme", "poner"];
-    let imperativos = ["abre", "busca", "pon", "dime"];
+fn normalizar(texto: &str) -> String {
+    texto
+        .to_lowercase()
+        .replace(['¿', '?', '¡', '!', ',', '.', ';', ':'], "")
+        .replace('á', "a")
+        .replace('é', "e")
+        .replace('í', "i")
+        .replace('ó', "o")
+        .replace('ú', "u")
+}
 
-    let prompt_separated = &prompt.split_whitespace().collect::<Vec<&str>>();
+pub fn get_function(prompt: &str, username: &str) -> TipoRespuesta {
+    let limpio = normalizar(prompt);
+    let words: Vec<&str> = limpio.split_whitespace().collect();
 
-    if prompt_separated.is_empty() {
-        return (TipoRespuesta::Hecho, "".to_string());
+    if words.is_empty() {
+        return TipoRespuesta::Hablar("No he escuchado nada.".into());
     }
 
-    if preposiciones.contains(&prompt_separated[0]){
-        match prompt_separated[1] {
-            "que" => {
-                if prompt_separated[2] == "dia" && prompt_separated[3] == "estamos"{
-                    return (TipoRespuesta::Fecha, "".to_string());
-                } else {
-                return (TipoRespuesta::Buscar, prompt.to_string());
-                }
-            },
-            "quien" | "quienes" | "cuando" | "donde" => {
-                return (TipoRespuesta::Buscar, prompt.to_string());
-            },
-            _ => {
-                println!("Lo siento, no te he entendido");
-                return (TipoRespuesta::Hecho, "".to_string());
-            }
-        }
-    } else if interrogativas.contains(&prompt_separated[0]){
-        match prompt_separated[0] {
-            "quien" => {
-                match prompt_separated[1] {
-                    "eres" => {
-                        println!("Mi nombre es KAREN, soy tu asistente aqui disponible para cualquier contenido multimedia que quieras acceder");
-                        return (TipoRespuesta::Hecho, "".to_string());
-                    },
-                    "soy" => {
-                        println!("Eres {}, es un placer conocerte, espero poder ayudarte en lo que necesites", user_data["username"]);
-                        return (TipoRespuesta::Hecho, "".to_string());
-                    },
-                    "es" => {
-                        return (TipoRespuesta::Persona, prompt_separated[2..].join(" "));
-                    },
-                    _ => {
-                        return (TipoRespuesta::Buscar, prompt.to_string());
-                    },
-                }
+    let w0 = words[0];
+    let w1 = words.get(1).copied().unwrap_or("");
+    let resto_desde_1 = if words.len() > 1 { words[1..].join(" ") } else { String::new() };
+    let resto_desde_2 = if words.len() > 2 { words[2..].join(" ") } else { String::new() };
+
+    let interrogativas = ["quien", "quienes", "que", "cuando", "donde", "como", "cual", "cuanto"];
+    let verbo_poder = ["puedes", "podrias"];
+    let verbo_poner = ["pon", "ponme", "poner", "reproduce", "abre", "abreme"];
+    let verbo_llamar = ["llama", "llamar", "llamame"];
+    let verbo_buscar = ["busca", "buscar", "buscame"];
+
+    if interrogativas.contains(&w0) {
+        match w0 {
+            "quien" => match w1 {
+                "eres" => TipoRespuesta::Hablar(
+                    "Mi nombre es EV, tu asistente personal manos libres.".into(),
+                ),
+                "soy" => TipoRespuesta::Hablar(format!(
+                    "Eres {}, es un placer ayudarte.",
+                    username
+                )),
+                "es" if !resto_desde_2.is_empty() => TipoRespuesta::Persona(resto_desde_2),
+                _ => TipoRespuesta::Buscar(limpio),
             },
             "que" => {
-                if prompt_separated[1] == "hora" {
-                    return (TipoRespuesta::Hora, "".to_string());
+                if w1 == "hora" {
+                    TipoRespuesta::Hora
+                } else if w1 == "dia" {
+                    TipoRespuesta::Fecha
+                } else if limpio.contains("notificacion") || limpio.contains("mensaje") {
+                    TipoRespuesta::LeerNotificaciones
                 } else {
-                    return (TipoRespuesta::Buscar, prompt.to_string());
+                    TipoRespuesta::Buscar(limpio)
                 }
-            },
-            _ => {
-                return (TipoRespuesta::Buscar, prompt.to_string());
             }
+            _ => TipoRespuesta::Buscar(limpio),
         }
-    } else if verbo_poder.contains(&prompt_separated[0]){
-        if verbo_abrir.contains(&prompt_separated[1]){
-            return (TipoRespuesta::Abrir, prompt_separated[2..].join(" "));
-        } else if verbo_buscar.contains(&prompt_separated[1]){
-            return (TipoRespuesta::Buscar, prompt_separated[2..].join(" "));
-        } else if verbo_poner.contains(&prompt_separated[1]){
-            return (TipoRespuesta::Abrir, prompt_separated[2..].join(" "));
+    } else if verbo_poder.contains(&w0) {
+        if verbo_poner.contains(&w1) {
+            TipoRespuesta::Spotify(resto_desde_2.replace("en spotify", "").trim().to_string())
+        } else if verbo_llamar.contains(&w1) {
+            TipoRespuesta::Llamar(resto_desde_2.strip_prefix("a ").unwrap_or(&resto_desde_2).to_string())
+        } else if verbo_buscar.contains(&w1) {
+            TipoRespuesta::Buscar(resto_desde_2)
         } else {
-            println!("Lo siento, no te he entendido");
-            return (TipoRespuesta::Hecho, "".to_string());
+            TipoRespuesta::Hablar("Lo siento, no te he entendido.".into())
         }
-    } else if imperativos.contains(&prompt_separated[0]){
-        if verbo_abrir.contains(&prompt_separated[0]){
-            return (TipoRespuesta::Abrir, prompt_separated[1..].join(" "));
-        } else if verbo_buscar.contains(&prompt_separated[0]){
-            return (TipoRespuesta::Buscar, prompt_separated[1..].join(" "));
-        } else if verbo_poner.contains(&prompt_separated[0]){
-            return (TipoRespuesta::Abrir, prompt_separated[1..].join(" "));
-        } else {
-            println!("Lo siento, no te he entendido");
-            return (TipoRespuesta::Hecho, "".to_string());
-        }
+    } else if verbo_poner.contains(&w0) {
+        let query = resto_desde_1.replace("en spotify", "").trim().to_string();
+        TipoRespuesta::Spotify(if query.is_empty() { "spotify".into() } else { query })
+    } else if verbo_llamar.contains(&w0) {
+        let contacto = resto_desde_1.strip_prefix("a ").unwrap_or(&resto_desde_1).to_string();
+        TipoRespuesta::Llamar(contacto)
+    } else if verbo_buscar.contains(&w0) {
+        TipoRespuesta::Buscar(resto_desde_1)
     } else {
-        println!("Lo siento, no te he entendido");
-        return (TipoRespuesta::Hecho, "".to_string());
+        TipoRespuesta::Hablar("Lo siento, no te he entendido.".into())
     }
 }
