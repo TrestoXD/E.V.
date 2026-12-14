@@ -1,0 +1,14 @@
+com.vito.ev.app-core-1.15.0-0 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\04c3d1e3d2eb25a264cebc6513c74102\transformed\core-1.15.0\res
+com.vito.ev.app-startup-runtime-1.1.1-1 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\0f728d648a60600266d44239b82d260b\transformed\startup-runtime-1.1.1\res
+com.vito.ev.app-annotation-experimental-1.4.1-2 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\120e2f7a0e1809f475046e5b9df7c2ba\transformed\annotation-experimental-1.4.1\res
+com.vito.ev.app-profileinstaller-1.3.0-3 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\54eb08191acd1bb0020cdb7e5a130eea\transformed\profileinstaller-1.3.0\res
+com.vito.ev.app-lifecycle-runtime-2.6.2-4 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\5ebdfce1dfa8ef63d38d12e5d3ebb17a\transformed\lifecycle-runtime-2.6.2\res
+com.vito.ev.app-core-runtime-2.2.0-5 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\b15ddab1471b0f9767b60b0fa25c7a79\transformed\core-runtime-2.2.0\res
+com.vito.ev.app-tracing-1.2.0-6 C:\Users\VitoMinayaGonzález\.gradle\caches\9.9.4\transforms\d655dfbef6e45279728416f6afa1090e\transformed\tracing-1.2.0\res
+com.vito.ev.app-pngs-7 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\build\generated\res\pngs\debug
+com.vito.ev.app-resValues-8 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\build\generated\res\resValues\debug
+com.vito.ev.app-packageDebugResources-9 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\build\intermediates\incremental\debug\packageDebugResources\merged.dir
+com.vito.ev.app-packageDebugResources-10 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\build\intermediates\incremental\debug\packageDebugResources\stripped.dir
+com.vito.ev.app-debug-11 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\build\intermediates\merged_res\debug\mergeDebugResources
+com.vito.ev.app-debug-12 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\src\debug\res
+com.vito.ev.app-main-13 D:\_Desarollo y Codigo\01_GitHub\EV\android\app\src\main\res

@@ -1,0 +1,1 @@
+lib/arm64-v8a/libev_core.so->Project
