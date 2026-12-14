@@ -26,7 +26,7 @@ pub fn get_function(prompt: &str, username: &str) -> TipoRespuesta {
     let words: Vec<&str> = limpio.split_whitespace().collect();
 
     if words.is_empty() {
-        return TipoRespuesta::Hablar("No he escuchado nada.".into());
+        return TipoRespuesta::Hablar(format!("No te he entendido. He oído: {}", prompt));
     }
 
     let w0 = words[0];
@@ -74,7 +74,7 @@ pub fn get_function(prompt: &str, username: &str) -> TipoRespuesta {
         } else if verbo_buscar.contains(&w1) {
             TipoRespuesta::Buscar(resto_desde_2)
         } else {
-            TipoRespuesta::Hablar("Lo siento, no te he entendido.".into())
+            TipoRespuesta::Hablar(format!("No te he entendido. He oído: {}", prompt))
         }
     } else if verbo_poner.contains(&w0) {
         let query = resto_desde_1.replace("en spotify", "").trim().to_string();
@@ -85,6 +85,6 @@ pub fn get_function(prompt: &str, username: &str) -> TipoRespuesta {
     } else if verbo_buscar.contains(&w0) {
         TipoRespuesta::Buscar(resto_desde_1)
     } else {
-        TipoRespuesta::Hablar("Lo siento, no te he entendido.".into())
+        TipoRespuesta::Hablar(format!("No te he entendido. He oído: {}", prompt))
     }
 }

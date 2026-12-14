@@ -1,5 +1,4 @@
 pub mod features;
-
 use jni::JNIEnv;
 use jni::objects::{JClass, JShortArray, JString};
 use jni::sys::jstring;
@@ -14,22 +13,16 @@ struct AccionAndroid {
     reply: String,
 }
 
-enum EstadoVoz {
-    Idle,
-    Listening,
-}
-
 struct MotorEV {
-    rec: Recognizer,
-    estado: EstadoVoz,
-    frames_escuchando: usize,
+    rec_wake: Recognizer,
 }
 
 static MOTOR: OnceLock<Mutex<MotorEV>> = OnceLock::new();
 
 fn es_wakeword(texto: &str) -> bool {
-    let t = texto.to_lowercase();
-    t.contains("eve") || t.contains("ibi") || t.contains("ev") || t.contains("hey")
+    texto.to_lowercase().split_whitespace().any(|w| {
+        matches!(w, "eve" | "eva" | "ebe" | "ibi" | "hey" | "ev" | "if")
+    })
 }
 
 fn buscar_duckduckgo(query: &str) -> String {
@@ -61,7 +54,12 @@ fn buscar_duckduckgo(query: &str) -> String {
 }
 
 fn ejecutar_intencion(prompt: &str, username: &str) -> AccionAndroid {
-    match features::interpreter::get_function(prompt, username) {
+    let limpio = prompt
+        .replace(['¿', '?', '¡', '!', '.', ','], "")
+        .trim()
+        .to_string();
+
+    match features::interpreter::get_function(&limpio, username) {
         features::interpreter::TipoRespuesta::Spotify(q) => AccionAndroid {
             cmd: "SPOTIFY".into(),
             param: q.clone(),
@@ -117,19 +115,15 @@ pub extern "system" fn Java_com_vito_ev_RustBridge_inicializarMotor<'local>(
             .into_raw();
     };
 
-    let Some(rec) = Recognizer::new(&model, 16000.0) else {
+    let wake_words = ["eve", "eva", "ebe", "ibi", "hey", "ev", "if", "[unk]"];
+    let Some(rec_wake) = Recognizer::new_with_grammar(&model, 16000.0, &wake_words) else {
         return env
-            .new_string("No se pudo crear Recognizer de Vosk")
+            .new_string("No se pudo crear Recognizer wakeword")
             .unwrap()
             .into_raw();
     };
 
-    let _ = MOTOR.set(Mutex::new(MotorEV {
-        rec,
-        estado: EstadoVoz::Idle,
-        frames_escuchando: 0,
-    }));
-
+    let _ = MOTOR.set(Mutex::new(MotorEV { rec_wake }));
     env.new_string("OK").unwrap().into_raw()
 }
 
@@ -138,13 +132,8 @@ pub extern "system" fn Java_com_vito_ev_RustBridge_procesarAudio<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     samples: JShortArray<'local>,
-    usuario: JString<'local>,
+    _usuario: JString<'local>,
 ) -> jstring {
-    let username: String = env
-        .get_string(&usuario)
-        .map(|s| s.into())
-        .unwrap_or_else(|_| "Vito".into());
-
     let len = env.get_array_length(&samples).unwrap_or(0) as usize;
     if len == 0 {
         return std::ptr::null_mut();
@@ -161,63 +150,35 @@ pub extern "system" fn Java_com_vito_ev_RustBridge_procesarAudio<'local>(
         return std::ptr::null_mut();
     };
 
-        let Ok(state) = motor.rec.accept_waveform(&pcm) else {
+    let Ok(state) = motor.rec_wake.accept_waveform(&pcm) else {
         return std::ptr::null_mut();
     };
 
-    match motor.estado {
-        EstadoVoz::Idle => {
-            let texto_actual = match state {
-                DecodingState::Running => motor.rec.partial_result().partial.to_string(),
-                DecodingState::Finalized => motor
-                    .rec
-                    .result()
-                    .single()
-                    .map(|r| r.text.to_string())
-                    .unwrap_or_default(),
-                DecodingState::Failed => String::new(),
-            };
+    let texto_actual = match state {
+        DecodingState::Running => motor.rec_wake.partial_result().partial.to_string(),
+        DecodingState::Finalized => motor
+            .rec_wake
+            .result()
+            .single()
+            .map(|r| r.text.to_string())
+            .unwrap_or_default(),
+        DecodingState::Failed => String::new(),
+    };
 
-            if es_wakeword(&texto_actual) {
-                motor.rec.reset();
-                motor.estado = EstadoVoz::Listening;
-                motor.frames_escuchando = 0;
+    let limpio = texto_actual.replace("[unk]", "").trim().to_string();
 
-                let json = serde_json::to_string(&AccionAndroid {
-                    cmd: "WAKE".into(),
-                    param: "".into(),
-                    reply: "Dime".into(),
-                })
-                .unwrap();
-                return env.new_string(json).unwrap().into_raw();
-            }
-            std::ptr::null_mut()
-        }
-        EstadoVoz::Listening => {
-            motor.frames_escuchando += 1;
-
-            if matches!(state, DecodingState::Finalized) || motor.frames_escuchando > 90 {
-                let texto_final = motor
-                    .rec
-                    .result()
-                    .single()
-                    .map(|r| r.text.trim().to_string())
-                    .unwrap_or_default();
-
-                motor.rec.reset();
-                motor.estado = EstadoVoz::Idle;
-                motor.frames_escuchando = 0;
-
-                if texto_final.is_empty() {
-                    return std::ptr::null_mut();
-                }
-
-                let json = serde_json::to_string(&ejecutar_intencion(&texto_final, &username)).unwrap();
-                return env.new_string(json).unwrap().into_raw();
-            }
-            std::ptr::null_mut()
-        }
+    if es_wakeword(&limpio) {
+        motor.rec_wake.reset();
+        let json = serde_json::to_string(&AccionAndroid {
+            cmd: "WAKE".into(),
+            param: "".into(),
+            reply: "Dime".into(),
+        })
+            .unwrap();
+        return env.new_string(json).unwrap().into_raw();
     }
+
+    std::ptr::null_mut()
 }
 
 #[unsafe(no_mangle)]

@@ -4,7 +4,7 @@
             "outputFile": "com.vito.ev.app-mergeDebugResources-8:/values-is/values-is.xml",
             "map": [
                 {
-                    "source": "C:\\Users\\VitoMinayaGonzález\\.gradle\\caches\\9.9.4\\transforms\\0fad9677adff29292724192f559fe620\\transformed\\core-1.15.0\\res\\values-is\\values-is.xml",
+                    "source": "C:\\Users\\Trest\\.gradle\\caches\\9.9.4\\transforms\\0fad9677adff29292724192f559fe620\\transformed\\core-1.15.0\\res\\values-is\\values-is.xml",
                     "from": {
                         "startLines": "2,3,4,5,6,7,8,9",
                         "startColumns": "4,4,4,4,4,4,4,4",
