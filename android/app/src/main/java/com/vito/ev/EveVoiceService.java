@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 public class EveVoiceService extends Service {
+    public static final String ACTION_STOP = "com.vito.ev.STOP_SERVICE";
     public static final String ACTION_ESTADO = "com.vito.ev.ESTADO_VOZ";
     public static final String EXTRA_TEXTO = "texto";
     public static volatile boolean ejecutando = false;
@@ -67,6 +68,8 @@ public class EveVoiceService extends Service {
                         finHabla = System.currentTimeMillis();
                         if ("wake".equals(id)) {
                             mainHandler.post(() -> iniciarReconocimientoNativo());
+                        } else if ("bye".equals(id)) {
+                            stopSelf();
                         }
                     }
                     @Override public void onError(String id) {
@@ -74,6 +77,8 @@ public class EveVoiceService extends Service {
                         finHabla = System.currentTimeMillis();
                         if ("wake".equals(id)) {
                             mainHandler.post(() -> iniciarReconocimientoNativo());
+                        } else if ("bye".equals(id)) {
+                            stopSelf();
                         }
                     }
                 });
@@ -85,6 +90,11 @@ public class EveVoiceService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
         Notification notif = construirNotificacion("Escuchando... di 'Eve'");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
@@ -122,6 +132,16 @@ public class EveVoiceService extends Service {
                 if (matches != null && !matches.isEmpty()) {
                     String frase = matches.get(0);
                     String json = RustBridge.procesarTexto(frase, "Vito");
+                    try {
+                        JSONObject o = new JSONObject(json);
+                        if ("STOP_SERVICE".equals(o.optString("cmd"))) {
+                            String resp = o.optString("reply", "Hasta luego");
+                            notificarEstado("Servicio detenido por voz.");
+                            hablar(resp, "bye");
+                            return;
+                        }
+                    } catch (Exception ignored) {}
+
                     String resp = ActionExecutor.ejecutarDesdeJson(EveVoiceService.this, json);
                     notificarEstado("Dijiste: " + frase + "\nEV: " + resp);
                     hablar(resp, "ev");
@@ -227,29 +247,30 @@ public class EveVoiceService extends Service {
     private void crearCanalNotificacion() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Asistente EV", NotificationManager.IMPORTANCE_LOW);
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.createNotificationChannel(channel);
-        }
-    }
-
-    private Notification construirNotificacion(String texto) {
-        Intent openIntent = new Intent(this, MainActivity.class);
-        PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
-
-        Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-
-        return builder.setContentTitle("EV Asistente Activo")
-                .setContentText(texto)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentIntent(pi)
-                .setOngoing(true)
-                .build();
-    }
-
-    @Override
+CHANNEL_ID, "Asistente EV", NotificationManager.IMPORTANCE_LOW);
+NotificationManager nm = getSystemService(NotificationManager.class);
+if (nm != null) nm.createNotificationChannel(channel);
+}
+}
+private Notification construirNotificacion(String texto) {
+Intent openIntent = new Intent(this, MainActivity.class);
+PendingIntent pi = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE);
+Intent stopIntent = new Intent(this, EveVoiceService.class);
+stopIntent.setAction(ACTION_STOP);
+PendingIntent stopPi = PendingIntent.getService(
+this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE);
+Notification.Builder builder = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+? new Notification.Builder(this, CHANNEL_ID)
+: new Notification.Builder(this);
+return builder.setContentTitle("EV Asistente Activo")
+.setContentText(texto)
+.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+.setContentIntent(pi)
+.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Desactivar", stopPi)
+.setOngoing(true)
+.build();
+}
+@Override
 public void onDestroy() {
 ejecutando = false;
 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();

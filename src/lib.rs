@@ -53,11 +53,35 @@ fn buscar_duckduckgo(query: &str) -> String {
     "No encontré una respuesta rápida para eso.".into()
 }
 
+fn es_comando_apagar(texto: &str) -> bool {
+    let t = texto.to_lowercase();
+    [
+        "desactivate",
+        "desactívate",
+        "cierrate",
+        "ciérrate",
+        "apagate",
+        "apágate",
+        "deja de escuchar",
+        "detente",
+    ]
+        .iter()
+        .any(|&frase| t.contains(frase))
+}
+
 fn ejecutar_intencion(prompt: &str, username: &str) -> AccionAndroid {
     let limpio = prompt
         .replace(['¿', '?', '¡', '!', '.', ','], "")
         .trim()
         .to_string();
+
+    if es_comando_apagar(&limpio) {
+        return AccionAndroid {
+            cmd: "STOP_SERVICE".into(),
+            param: "".into(),
+            reply: "Desactivándome, hasta luego.".into(),
+        };
+    }
 
     match features::interpreter::get_function(&limpio, username) {
         features::interpreter::TipoRespuesta::Spotify(q) => AccionAndroid {
