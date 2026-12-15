@@ -1,230 +1,331 @@
-use std::{io::{self, Write}};
-use open;
-use tokio::runtime::Runtime;
+//! Terminal de pruebas de EV.
+//! Escribe una frase y mira cómo la entiende: análisis sintáctico, herramienta
+//! elegida y acción resultante. Las acciones de Android se simulan.
+//!
+//!   cargo run                       -> modo interactivo
+//!   cargo run -- "pon queen"        -> una sola frase
+//!   cargo run -- --probar           -> batería de frases (código de salida 1 si falla)
+//!   cargo run -- --ayuda            -> todas las opciones
 
-use color_eyre::Result;
-use crossterm::event::{self, Event};
-use ratatui::{DefaultTerminal, Frame};
-use ratatui::layout::Constraint::{Length, Percentage};
-use ratatui::layout::{Constraint, Layout};
-use ratatui::widgets::Block;
-use crate::features::{interpreter::{self, get_function}, search};
+use ev_core::features::agente::{self, Accion, Traza};
+use ev_core::features::{asistente, pruebas};
+use std::io::{self, BufRead, Write};
 
-mod features {
-    pub mod search;
-    pub mod interpreter;
-    pub mod data;
+struct Ajustes {
+    color: bool,
+    analisis: bool,
+    red: bool,
+    usuario: String,
 }
-fn main() -> Result<()> {
-    //==Variables==
-    /*let mut _state: bool = true;
 
+fn main() {
+    let mut aj = Ajustes {
+        color: colores_por_defecto(),
+        analisis: true,
+        red: true,
+        usuario: "Vito".to_string(),
+    };
+    let mut frase_unica: Vec<String> = Vec::new();
+    let mut probar = false;
 
-    
-    let mut _user_data = features::data::user_data_initialization();
-
-    // =WELLCOME=
-    initialize();
-
-    while _state {
-        let mut response: String = String::new();
-        
-
-        print!("> ");
-        io::stdout().flush().unwrap();
-
-        io::stdin()
-            .read_line(&mut response)
-            .expect("Failed to read line");
-            response = response.trim().to_lowercase();
-
-        let response = response.as_str();
-
-        if response.contains(char::is_whitespace) == false{
-            if response != ""{
-                _state = simplefunc(response); 
+    let mut args = std::env::args().skip(1);
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--probar" => probar = true,
+            "--usuario" => {
+                if let Some(n) = args.next() {
+                    aj.usuario = n;
+                }
             }
-            
-        }else{
-            _state = doublefunc(response, &_user_data);
-        }  
-    }*/
-
-    color_eyre::install()?;
-    let terminal = ratatui::init();
-    let result = run(terminal);
-    ratatui::restore();
-    result
-}
-
-fn run(mut terminal: DefaultTerminal) -> Result<()>{
-    loop{
-        terminal.draw(render)?;
-        if matches!(event::read()?, Event::Key(_)){
-            break Ok(());
+            "--color" => aj.color = true,
+            "--sin-color" => aj.color = false,
+            "--sin-red" => aj.red = false,
+            "--sin-analisis" => aj.analisis = false,
+            "-h" | "--ayuda" => {
+                ayuda_cli();
+                return;
+            }
+            otro => frase_unica.push(otro.to_string()),
         }
     }
+
+    if probar {
+        std::process::exit(if ejecutar_pruebas(&aj) { 0 } else { 1 });
+    }
+    if !frase_unica.is_empty() {
+        procesar_linea(&frase_unica.join(" "), &aj);
+        return;
+    }
+    repl(aj);
 }
 
-fn render(frame: &mut Frame){
-    use Constraint::{Fill, Length, Min};
+// ---------------------------------------------------------------- interfaz
 
-    let vertical = Layout::vertical([Length(1), Min(5), Length(1)]);
-    let [title_area, main_area, status_area] = vertical.areas(frame.area());
-    let horizontal = Layout::horizontal([Percentage(25), Fill(1)]);
-    let [left_area, right_area] = horizontal.areas(main_area);
-
-    println!("{:?}",left_area);
-
-    frame.render_widget("Hello world", frame.area());
-    frame.render_widget(Block::bordered().title("Titulo"), title_area);
-    frame.render_widget(Block::bordered().title("Left"), left_area);
-    frame.render_widget(Block::bordered().title("Right"), right_area);
+fn colores_por_defecto() -> bool {
+    if std::env::var_os("NO_COLOR").is_some() {
+        return false;
+    }
+    if cfg!(windows) {
+        // Windows Terminal y la mayoría de terminales modernos lo indican así.
+        // Si ves símbolos raros, usa --sin-color o `:color` dentro del terminal.
+        return std::env::var_os("WT_SESSION").is_some()
+            || std::env::var_os("TERM").is_some()
+            || std::env::var_os("ANSICON").is_some();
+    }
+    true
 }
 
-// FUNCION DE INICIO
+fn c(aj: &Ajustes, codigo: &str, texto: &str) -> String {
+    if aj.color {
+        format!("\x1b[{}m{}\x1b[0m", codigo, texto)
+    } else {
+        texto.to_string()
+    }
+}
 
-fn initialize() {
+fn banner(aj: &Ajustes) {
     println!("Hola, mi nombre es:");
-        print!("====================================");
-    println!( r#"    
+    println!("====================================");
+    println!(
+        r#"
     _______    __
    / ____/ |  / /
-  / __/  | | / / 
- / /____ | |/ /  
-/_____(_)|___(_) 
-    "#);
+  / __/  | | / /
+ / /____ | |/ /
+/_____(_)|___(_)
+"#
+    );
     println!("====================================");
-    println!("Que necesitas?
-    ");
+    println!(
+        "{}",
+        c(aj, "90", "Terminal de pruebas. Escribe una frase, o :ayuda para ver los comandos.")
+    );
+    println!();
 }
 
-// FUNCIONES RELACIONADAS CON EL PROCESAMIENTO DEL TEXTO
+fn ayuda_cli() {
+    println!(
+        "ev - terminal de pruebas de EV
 
-fn bananasplit(st: &str) -> &str { //Función obsoleta. Hay que cambiarlo
-    let mut vec = vec![];
-    vec.push(st);
-    let last = vec.last().unwrap();
-    return last;
+USO:
+  ev                    modo interactivo
+  ev \"frase\"            analiza una sola frase y termina
+  ev --probar           ejecuta la batería de frases (sale con código 1 si alguna falla)
+
+OPCIONES:
+  --usuario NOMBRE      nombre del usuario (por defecto Vito)
+  --sin-red             no hace búsquedas en internet
+  --sin-analisis        oculta el análisis sintáctico
+  --color / --sin-color fuerza o quita los colores"
+    );
 }
 
-// FUNCIONES BASICAS DE TEXTO
-fn simplefunc(_resp: &str) -> bool{
-
-    //========================VARIABLES========================
-    let _salutations = ["hola", "buenas", "saludos"];
-    let _lastback = bananasplit(_resp);
-
-    //===FUNCIONES PRINCIPALES===
-    if _resp ==  "exit" || _resp == "apaga" {
-        println!("Apagando...");
-        return false;
-    }else if _resp == "title" {
-        initialize();
-        return true;}
-
-
-    //=================================FUNCIONES DE RESPUESTA================================
-
-    //=========================================SALUDOS========================================
-    else if _resp == _salutations[1] || _resp == _salutations[0] || _resp == _salutations[2]{
-        println!("Hola! Como Estas?");   
-        return true;}
-    else if _resp == "version"{
-        println!(env!("CARGO_PKG_VERSION"));
-        return true;}
-
-    else {
-        println!("Disculpame pero no he entendido");
-        return true;}
+fn ayuda_repl(aj: &Ajustes) {
+    println!("  Escribe cualquier frase para ver cómo la entiende EV.");
+    println!("  Comandos (empiezan por dos puntos):");
+    println!("    :herramientas   lista las herramientas que tiene EV");
+    println!("    :probar         ejecuta la batería de frases");
+    println!("    :analisis       muestra/oculta el análisis   (ahora: {})", si_no(aj.analisis));
+    println!("    :red            activa/desactiva internet    (ahora: {})", si_no(aj.red));
+    println!("    :color          activa/desactiva colores     (ahora: {})", si_no(aj.color));
+    println!("    :usuario NOMBRE cambia el nombre             (ahora: {})", aj.usuario);
+    println!("    :salir          termina (también 'salir' o Ctrl+D)");
 }
 
-fn doublefunc(_resp: &str, _user_data: &json::JsonValue) -> bool{   
-    let (tipo_respuesta, objeto) = get_function(_resp, &_user_data);
-    
-    
-    match tipo_respuesta {
-        interpreter::TipoRespuesta::Hecho => {return true;},
-        interpreter::TipoRespuesta::Buscar => {
-            Runtime::new().unwrap().block_on(search::search(objeto));
-            return true;
-        },
-        interpreter::TipoRespuesta::Persona => {
-            let datos_inicializados = features::data::program_data_initialization();
-            let nombres_respuestas = &datos_inicializados[0];
-            let apodos = &datos_inicializados[1];
+fn si_no(b: bool) -> &'static str {
+    if b { "sí" } else { "no" }
+}
 
-            match nombres_respuestas.get(objeto.as_str()) {
-                Some(respuesta) => {println!("{}", respuesta); return true;}, 
-                None => {}
+// ---------------------------------------------------------------- bucle
+
+fn repl(mut aj: Ajustes) {
+    banner(&aj);
+    let stdin = io::stdin();
+    loop {
+        print!("{} ", c(&aj, "1;36", ">"));
+        io::stdout().flush().ok();
+
+        let mut linea = String::new();
+        match stdin.lock().read_line(&mut linea) {
+            Ok(0) | Err(_) => break, // fin de entrada (Ctrl+D / tubería)
+            Ok(_) => {}
+        }
+        let linea = linea.trim();
+        if linea.is_empty() {
+            continue;
+        }
+        if let Some(cmd) = linea.strip_prefix(':') {
+            if !comando(cmd.trim(), &mut aj) {
+                break;
             }
-            match apodos.get(objeto.as_str()) {
-                Some(apodo) => {
-                    match nombres_respuestas.get(apodo) {
-                        Some(respuesta) => println!("{}", respuesta), 
-                        None => println!("No tengo información sobre {}, mi visión y audio parecen estar desactivados", apodo)
-                    }   
-                }, 
-                None => println!("No tengo información sobre {}, mi visión y audio parecen estar desactivados", objeto) 
+            continue;
+        }
+        if matches!(linea.to_lowercase().as_str(), "salir" | "exit" | "quit") {
+            break;
+        }
+        if !procesar_linea(linea, &aj) {
+            break;
+        }
+        println!();
+    }
+    println!("Hasta luego.");
+}
+
+/// Devuelve false si hay que salir.
+fn comando(cmd: &str, aj: &mut Ajustes) -> bool {
+    let (nombre, resto) = match cmd.split_once(' ') {
+        Some((n, r)) => (n, r.trim()),
+        None => (cmd, ""),
+    };
+    match nombre {
+        "salir" | "q" | "exit" => return false,
+        "ayuda" | "?" | "h" => ayuda_repl(aj),
+        "analisis" => {
+            aj.analisis = !aj.analisis;
+            println!("  Análisis: {}", si_no(aj.analisis));
+        }
+        "red" => {
+            aj.red = !aj.red;
+            println!("  Internet: {}", si_no(aj.red));
+        }
+        "color" => {
+            aj.color = !aj.color;
+            println!("  Colores: {}", si_no(aj.color));
+        }
+        "usuario" => {
+            if resto.is_empty() {
+                println!("  Usuario actual: {}", aj.usuario);
+            } else {
+                aj.usuario = resto.to_string();
+                println!("  Usuario: {}", aj.usuario);
             }
+        }
+        "herramientas" | "tools" => listar_herramientas(aj),
+        "probar" | "test" => {
+            ejecutar_pruebas(aj);
+        }
+        otro => println!("  Comando desconocido: :{}  (prueba :ayuda)", otro),
+    }
+    println!();
+    true
+}
 
-            return true;
-        },
-        interpreter::TipoRespuesta::Fecha => {
-            let fecha = chrono::Local::now().format("%d/%m/%Y").to_string();
-            println!("La fecha de hoy es: {}", fecha);
-            return true;
-        },
-        interpreter::TipoRespuesta::Hora => {
-            let hora = chrono::Local::now().format("%H:%M:%S").to_string();
-            println!("Son las {}", hora);
-            return true;
-        },
-        interpreter::TipoRespuesta::Abrir => {
-            match objeto.as_str() {
-                "spotify" => {
-                    println!("Un poco de musica siempre va bien");
-                    open::that("https://open.spotify.com/intl-es").unwrap();
-                    return true;
-                },
+fn listar_herramientas(aj: &Ajustes) {
+    println!("  {} herramientas registradas:", agente::HERRAMIENTAS.len());
+    for h in agente::HERRAMIENTAS {
+        let verbos = if h.verbos.is_empty() { "-".to_string() } else { h.verbos.join("/") };
+        let nombres = if h.nombres.is_empty() { "-".to_string() } else { h.nombres.join("/") };
+        println!(
+            "    {:<15} verbos: {}  |  palabras: {}{}",
+            c(aj, "1", h.nombre),
+            verbos,
+            nombres,
+            if h.consulta { "  |  solo consultas" } else { "" }
+        );
+    }
+}
 
-                "reddit" => {
-                    println!("A surfear los foros!");
-                    open::that("https://reddit.com").unwrap();
-                    return true;
-                },
+// ---------------------------------------------------------------- una frase
 
-                "github" => {
-                    println!("Que repositorio querra ver, Jefe?");
-                    open::that("https://github.com").unwrap();
-                    return true;
-                },
+/// Devuelve false si EV se ha "apagado" (orden de apagar).
+fn procesar_linea(linea: &str, aj: &Ajustes) -> bool {
+    let (accion, traza) = agente::procesar_con_traza(linea, &aj.usuario);
 
-                "portafolio" => {
-                    println!("Que va a modificar, Jefe?");
-                    open::that("https://trestoxd.github.io/Portafolio/").unwrap();
-                    return true;
-                },
-
-                "youtube" => {
-                    println!("a ver algunos videos");
-                    open::that("https://www.youtube.com/").unwrap();
-                    return true;
-                },
-
-                "netflix" => {
-                    println!("no volverá a ver inside job o si?");
-                    open::that("https://www.netflix.com/").unwrap();
-                    return true;
-                }
-
-                _ => {
-                    println!("Programa no encontrado");
-                    return true;
-                },
-            };
-        },
-        _ => {return true;}
+    if aj.analisis {
+        mostrar_analisis(&traza, aj);
     }
 
+    let param = if accion.param.is_empty() {
+        String::new()
+    } else {
+        format!("  param=\"{}\"", accion.param)
+    };
+    println!("  {} {}{}", c(aj, "33", "ACCION"), accion.cmd, param);
+
+    // Las búsquedas se resuelven de verdad (si hay red); lo demás es del móvil.
+    let final_ = if accion.cmd == "SEARCH" {
+        if aj.red {
+            println!("  {}", c(aj, "90", "buscando en Wikipedia / DuckDuckGo..."));
+            asistente::resolver(accion.clone())
+        } else {
+            Accion::habla(format!("[sin red] buscaría: {}", accion.param))
+        }
+    } else {
+        accion.clone()
+    };
+
+    if let Some(efecto) = efecto_android(&accion) {
+        println!("  {} {}", c(aj, "90", "[en el móvil]"), c(aj, "90", &efecto));
+    }
+    if final_.reply.is_empty() {
+        println!("{}", c(aj, "32", "EV> (en el móvil lo diría con voz)"));
+    } else {
+        println!("{} {}", c(aj, "1;32", "EV>"), final_.reply);
+    }
+
+    accion.cmd != "STOP_SERVICE"
+}
+
+fn efecto_android(a: &Accion) -> Option<String> {
+    match a.cmd.as_str() {
+        "SPOTIFY" => Some(format!("abriría Spotify y buscaría \"{}\"", a.param)),
+        "CALL" => Some(format!("buscaría a \"{}\" en tus contactos y llamaría", a.param)),
+        "BATTERY" => Some("leería el nivel de batería del teléfono".into()),
+        "READ_NOTIFS" => Some("leería tus notificaciones activas".into()),
+        "AVISOS_ON" => Some("activaría los avisos automáticos de notificaciones".into()),
+        "AVISOS_OFF" => Some("desactivaría los avisos automáticos de notificaciones".into()),
+        "STOP_SERVICE" => Some("detendría el servicio de voz".into()),
+        _ => None,
+    }
+}
+
+fn mostrar_analisis(t: &Traza, aj: &Ajustes) {
+    let f = &t.frase;
+    let verbo = match &f.verbo {
+        Some(v) if v.clitico.is_empty() => v.lema.to_string(),
+        Some(v) => format!("{} (+{})", v.lema, v.clitico.join("+")),
+        None => "-".to_string(),
+    };
+    let pregunta = f.pregunta.clone().unwrap_or_else(|| "-".to_string());
+    println!(
+        "  {} pregunta: {}  |  verbo: {}  |  negada: {}",
+        c(aj, "36", "ANALISIS"),
+        pregunta,
+        verbo,
+        si_no(f.negada)
+    );
+    println!("            contenido: {}", f.texto_libre());
+    for a in &f.args {
+        let prep = if a.prep.is_empty() { "tema" } else { a.prep.as_str() };
+        println!("              [{}] {}", prep, a.texto);
+    }
+    let cand = if t.candidatas.is_empty() {
+        "ninguna".to_string()
+    } else {
+        t.candidatas
+            .iter()
+            .map(|(n, p)| format!("{}({})", n, p))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let quien = t.herramienta.map(|h| format!(" -> {}", h)).unwrap_or_default();
+    println!("            candidatas: {}   via: {}{}", cand, t.via, quien);
+}
+
+// ---------------------------------------------------------------- batería de pruebas
+
+fn ejecutar_pruebas(aj: &Ajustes) -> bool {
+    let informe = pruebas::ejecutar();
+    let fallan = informe.fallos.len();
+    let bien = informe.total - fallan;
+    for f in &informe.fallos {
+        println!("  {} {}", c(aj, "31", "FALLA"), f);
+    }
+    let resumen = format!("{}/{} frases correctas", bien, informe.total);
+    if fallan == 0 {
+        println!("  {}", c(aj, "1;32", &resumen));
+    } else {
+        println!("  {}", c(aj, "1;31", &resumen));
+    }
+    fallan == 0
 }

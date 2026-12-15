@@ -8,10 +8,18 @@ autobins = false
 name = "ev_core"
 crate-type = ["cdylib", "rlib"]
 
+[[bin]]
+name = "ev"
+path = "src/main.rs"
+
 [dependencies]
 chrono = "0.4"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-jni = "0.21"
 ureq = { version = "3.0", features = ["json"] }
+
+# Solo se compilan al construir para Android: así `cargo run` / `cargo test`
+# funcionan en el PC sin necesitar libvosk.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 vosk = "0.3.1"
