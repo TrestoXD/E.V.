@@ -33,6 +33,7 @@ public class EveVoiceService extends Service {
     public static final String ACTION_ESTADO = "com.vito.ev.ESTADO_VOZ";
     public static final String EXTRA_TEXTO = "texto";
     public static volatile boolean ejecutando = false;
+    public static volatile EveVoiceService instancia;
 
     private static final String CHANNEL_ID = "ev_voice_channel";
     private static final int NOTIF_ID = 101;
@@ -49,6 +50,7 @@ public class EveVoiceService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        instancia = this;
         mainHandler = new Handler(Looper.getMainLooper());
         crearCanalNotificacion();
 
@@ -233,6 +235,14 @@ public class EveVoiceService extends Service {
         }).start();
     }
 
+    public void anunciar(String texto) {
+        mainHandler.post(() -> {
+            if (dictandoComando || tts == null) return;
+            hablando = true;
+            tts.speak(texto, TextToSpeech.QUEUE_ADD, null, "notif");
+        });
+    }
+
     private void notificarEstado(String texto) {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
@@ -272,6 +282,7 @@ return builder.setContentTitle("EV Asistente Activo")
 }
 @Override
 public void onDestroy() {
+        instancia = null;
 ejecutando = false;
 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
 if (speechRecognizer != null) speechRecognizer.destroy();

@@ -35,10 +35,7 @@ fn buscar_duckduckgo(query: &str) -> String {
         })
         .collect();
 
-    let url = format!(
-        "https://duckduckgo.com{}&format=json&no_html=1&skip_disambig=1",
-        encoded
-    );
+    let url = format!("https://api.duckduckgo.com/?q={}&format=json&no_html=1&skip_disambig=1", encoded);
 
     if let Ok(mut resp) = ureq::get(&url).header("User-Agent", "EV-Assistant/1.0").call() {
         if let Ok(json) = resp.body_mut().read_json::<serde_json::Value>() {
@@ -53,20 +50,18 @@ fn buscar_duckduckgo(query: &str) -> String {
     "No encontré una respuesta rápida para eso.".into()
 }
 
+fn normalizar(t: &str) -> String {
+    t.to_lowercase()
+        .replace('á', "a").replace('é', "e").replace('í', "i")
+        .replace('ó', "o").replace('ú', "u")
+}
+
 fn es_comando_apagar(texto: &str) -> bool {
-    let t = texto.to_lowercase();
-    [
-        "desactivate",
-        "desactívate",
-        "cierrate",
-        "ciérrate",
-        "apagate",
-        "apágate",
-        "deja de escuchar",
-        "detente",
-    ]
+    let t = normalizar(texto);
+    ["pagate", "desactivate", "des activate", "cierrate",
+        "detente", "deja de escuchar", "para de escuchar"]
         .iter()
-        .any(|&frase| t.contains(frase))
+        .any(|f| t.contains(f))
 }
 
 fn ejecutar_intencion(prompt: &str, username: &str) -> AccionAndroid {
@@ -80,6 +75,20 @@ fn ejecutar_intencion(prompt: &str, username: &str) -> AccionAndroid {
             cmd: "STOP_SERVICE".into(),
             param: "".into(),
             reply: "Desactivándome, hasta luego.".into(),
+        };
+    }
+
+    let n = normalizar(&limpio);
+    let habla_de_avisos = n.contains("avis")
+        || (n.contains("notificacion")
+        && (n.contains("activa") || n.contains("silencia") || n.contains("quita")));
+    if habla_de_avisos {
+        let off = ["desactiva", "quita", "silencia", "no me", "no avises"]
+            .iter().any(|f| n.contains(f));
+        return AccionAndroid {
+            cmd: if off { "AVISOS_OFF" } else { "AVISOS_ON" }.into(),
+            param: "".into(),
+            reply: if off { "Avisos desactivados." } else { "Avisos activados." }.into(),
         };
     }
 
@@ -119,6 +128,11 @@ fn ejecutar_intencion(prompt: &str, username: &str) -> AccionAndroid {
             cmd: "SPEAK".into(),
             param: "".into(),
             reply: msg,
+        },
+        features::interpreter::TipoRespuesta::Bateria => AccionAndroid {
+            cmd: "BATTERY".into(),
+            param: "".into(),
+            reply: "".into(),
         },
     }
 }

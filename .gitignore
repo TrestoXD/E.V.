@@ -1,3 +1,49 @@
+# ===== Rust =====
 /target
+**/*.rs.bk
+
+# ===== Datos locales del usuario =====
 user_data.json
-Cargo.lock
+
+# ===== Android / Gradle =====
+android/.gradle/
+android/build/
+android/app/build/
+android/.cxx/
+android/captures/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+
+# ===== Librerías nativas (se regeneran / se descargan aparte) =====
+# libev_core.so se genera con: cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release
+# libvosk.so se descarga de https://alphacephei.com/vosk/models (vosk-android)
+android/app/src/main/jniLibs/**/*.so
+android/app/src/main/jniLibs/**/vosk-android-*/
+
+# ===== Modelos pesados =====
+models/vosk-model-*/
+models/*.onnx
+android/models/
+*.onnx
+*.bin
+*.wav
+
+# ===== IDE =====
+.idea/
+*.iml
+.vscode/
+
+# ===== Logs y temporales =====
+*.log
+build_err.txt
+vosk_log.txt
+
+# ===== Sistema operativo =====
+.DS_Store
+Thumbs.db
+desktop.ini

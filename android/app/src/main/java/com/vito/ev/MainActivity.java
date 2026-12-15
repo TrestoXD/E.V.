@@ -14,6 +14,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.provider.Settings;
 
 import java.util.Locale;
 
@@ -59,6 +60,11 @@ public class MainActivity extends Activity {
         Button btnVoz = new Button(this);
         btnVoz.setText("Manos libres (2º plano)");
         out = new TextView(this);
+        Button btnNotif = new Button(this);
+        btnNotif.setText("Dar acceso a notificaciones");
+        btnNotif.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        layout.addView(btnNotif);
 
         btn.setOnClickListener(v -> {
             try {

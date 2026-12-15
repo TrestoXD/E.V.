@@ -8,6 +8,7 @@ pub enum TipoRespuesta {
     Llamar(String),
     LeerNotificaciones,
     Hablar(String), // Sustituye a los println! para que Piper lo lea en voz alta
+    Bateria,
 }
 
 fn normalizar(texto: &str) -> String {
@@ -29,6 +30,9 @@ pub fn get_function(prompt: &str, username: &str) -> TipoRespuesta {
         return TipoRespuesta::Hablar(format!("No te he entendido. He oído: {}", prompt));
     }
 
+    if limpio.contains("bateria") { return TipoRespuesta::Bateria; }
+    if limpio.contains("que hora") || limpio.contains("la hora") { return TipoRespuesta::Hora; }
+    if limpio.contains("notificacion") { return TipoRespuesta::LeerNotificaciones; }
     let w0 = words[0];
     let w1 = words.get(1).copied().unwrap_or("");
     let resto_desde_1 = if words.len() > 1 { words[1..].join(" ") } else { String::new() };

@@ -1,11 +1,12 @@
 package com.vito.ev;
 
 import android.app.SearchManager;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.provider.ContactsContract;
 import android.provider.MediaStore;
 import org.json.JSONObject;
@@ -37,6 +38,20 @@ public class ActionExecutor {
                         return "No encontré a " + param + " en tus contactos.";
                     }
                     break;
+
+                case "BATTERY":
+                    return estadoBateria(ctx);
+
+                case "READ_NOTIFS":
+                    return EveNotificationListener.resumenNotificaciones();
+
+                case "AVISOS_ON":
+                    EveNotificationListener.avisosActivos = true;
+                    break;
+
+                case "AVISOS_OFF":
+                    EveNotificationListener.avisosActivos = false;
+                    break;
             }
             return reply;
         } catch (Exception e) {
@@ -44,7 +59,26 @@ public class ActionExecutor {
         }
     }
 
-        private static String buscarTelefono(Context ctx, String nombre) {
+    private static String estadoBateria(Context ctx) {
+        Intent i = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (i == null) return "No he podido leer la batería.";
+
+        int nivel = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int escala = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        int estado = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        if (nivel < 0 || escala <= 0) return "No he podido leer la batería.";
+
+        int pct = Math.round(nivel * 100f / escala);
+        boolean cargando = estado == BatteryManager.BATTERY_STATUS_CHARGING;
+        boolean llena = estado == BatteryManager.BATTERY_STATUS_FULL;
+
+        String base = "Tienes el " + pct + " por ciento de batería";
+        if (cargando) return base + " y está cargando.";
+        if (llena) return base + ", completa.";
+        return base + ".";
+    }
+
+    private static String buscarTelefono(Context ctx, String nombre) {
         String limpio = nombre.trim();
         if (limpio.isEmpty()) return null;
 
@@ -63,5 +97,4 @@ public class ActionExecutor {
         } catch (Exception ignored) {}
         return null;
     }
-
 }
